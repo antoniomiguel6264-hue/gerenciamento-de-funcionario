@@ -224,3 +224,71 @@ def excluir_arquivo(banco):
         print('\033[32mFUNCIONÁRIO EXCLUÍDO COM SUCESSO!\033[m')
     except:
         print('\033[31mErro ao atualizar o arquivo após exclusão!\033[m')
+
+#função para criar um arquivo
+
+def criarArquivo(nome):
+    try:
+        aq= open(nome,'wt+')
+        aq.close()
+    except:
+        print('houve um erro ao criar um arquivo')
+    else:
+        print(f'arquivo {nome} criado com sucesso')
+
+
+def arquivo(nome):
+    try:
+        a= open(nome,'rt')
+        a.close()
+    except FileNotFoundError:
+        return False
+    else:
+        return True
+
+def orcamento_por_cargo(nome='historico.txt'):
+    print('---|\033[33mORÇAMENTO POR CARGO\033[m|---')
+    gastos_cargo = {}
+    total_geral = 0.0
+
+    try:
+        with open(nome, 'rt', encoding='utf-8') as arquivo:
+            for linha in arquivo:
+                dados = linha.strip().split(';')
+                if len(dados) == 6:
+                    cargo = dados[3].strip().title()
+                    salario = float(dados[5])
+                    total_geral += salario
+                    gastos_cargo[cargo] = gastos_cargo.get(cargo, 0.0) + salario
+    except (FileNotFoundError, ValueError):
+        print('\033[31mNão foi possível calcular o orçamento.\033[m')
+        return
+
+    if not gastos_cargo:
+        print('\033[31mNenhum funcionário cadastrado.\033[m')
+        return
+
+    for cargo, valor in gastos_cargo.items():
+        percentual = (valor / total_geral) * 100
+        print(f'{cargo:<25} | R$ {valor:>10.2f} ({percentual:.1f}%)')
+
+    print('-' * 48)
+    print(f'TOTAL GERAL MENSAL:       | \033[32mR$ {total_geral:>10.2f}\033[m')
+
+
+def linha(msg):
+    print('='*len(msg))
+    print(msg)
+    print('='*len(msg))
+
+def menu():
+    print('-' * 35)
+    print('0 - Sair')
+    print('1 - Cadastrar')
+    print('2 - Listar')
+    print('3 - Informações dos funcionários')
+    print('4 - Atualizar cadastro')
+    print('5 - Deletar dados do funcionário')
+    print('6 - Orçamento gasto com salário')
+    print('-' * 35)
+    
