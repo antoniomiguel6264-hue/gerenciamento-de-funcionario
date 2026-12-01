@@ -1,14 +1,40 @@
 import sqlite3
 
+CARGOS_PADRAO = [
+    ('Estagiário', 1500.00),
+    ('Assistente Administrativo', 2400.00),
+    ('Analista de RH', 3800.00),
+    ('Desenvolvedor Júnior', 4500.00),
+    ('Desenvolvedor Pleno', 7200.00),
+    ('Desenvolvedor Sênior', 10500.00),
+    ('Gerente de Projetos', 12000.00),
+]
+
 
 def _conectar(banco='empresa.db'):
     return sqlite3.connect(banco)
 
 
 def inicializar_arquivo(banco='empresa.db'):
-    """Cria a tabela de funcionários e configura a matrícula inicial em 1001."""
+    """Cria as tabelas de cargos e funcionários e popula os cargos iniciais."""
     with _conectar(banco) as conn:
         cursor = conn.cursor()
+
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS cargos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome TEXT NOT NULL UNIQUE,
+                salario_base REAL NOT NULL
+            )
+        ''')
+
+        cursor.execute('SELECT COUNT(*) FROM cargos')
+        if cursor.fetchone()[0] == 0:
+            cursor.executemany(
+                'INSERT INTO cargos (nome, salario_base) VALUES (?, ?)',
+                CARGOS_PADRAO
+            )
+
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS funcionarios (
                 matricula INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -19,13 +45,61 @@ def inicializar_arquivo(banco='empresa.db'):
                 salario REAL NOT NULL
             )
         ''')
+
         cursor.execute("SELECT seq FROM sqlite_sequence WHERE name='funcionarios'")
         if cursor.fetchone() is None:
             cursor.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('funcionarios', 1000)")
+
         conn.commit()
 
 
-def cadastro_gui(nome, idade, cargo, cpf, salario, banco='empresa.db'):
+# =====================================================================
+# GESTÃO DO PLANO DE CARGOS E SALÁRIOS
+# =====================================================================
+
+def listar_cargos_gui(banco='empresa.db'):
+    """Retorna dicionário {cargo: salario_base} ordenado alfabeticamente."""
+    with _conectar(banco) as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT nome, salario_base FROM cargos ORDER BY nome ASC')
+        return {nome: float(salario) for nome, salario in cursor.fetchall()}
+
+
+def salvar_cargo_gui(nome_cargo, salario_base, banco='empresa.db'):
+    """Cadastra um novo cargo ou atualiza o piso salarial (e sincroniza funcionários)."""
+    cargo_limpo = str(nome_cargo).strip()
+    if not cargo_limpo:
+        return False, 'Informe o nome do cargo.'
+
+    try:
+        salario_float = float(str(salario_base).replace(',', '.'))
+        if salario_float <= 0:
+            return False, 'O salário base deve ser maior que zero.'
+    except ValueError:
+        return False, 'Salário inválido.'
+
+    with _conectar(banco) as conn:
+        cursor = conn.cursor()
+        cursor.execute('''
+            INSERT INTO cargos (nome, salario_base)
+            VALUES (?, ?)
+            ON CONFLICT(nome) DO UPDATE SET salario_base = excluded.salario_base
+        ''', (cargo_limpo, salario_float))
+
+        cursor.execute(
+            'UPDATE funcionarios SET salario = ? WHERE LOWER(TRIM(cargo)) = LOWER(?)',
+            (salario_float, cargo_limpo)
+        )
+        conn.commit()
+
+    return True, f'Cargo "{cargo_limpo}" definido com piso de R$ {salario_float:,.2f}!'
+
+
+# =====================================================================
+# OPERAÇÕES DE FUNCIONÁRIOS (VINCULADAS AO CARGO DEFINIDO)
+# =====================================================================
+
+def cadastro_gui(nome, idade, cargo, cpf, banco='empresa.db'):
     nome_limpo = str(nome).strip()
     cargo_limpo = str(cargo).strip()
     cpf_limpo = str(cpf).replace('.', '').replace('-', '').strip()
@@ -38,22 +112,30 @@ def cadastro_gui(nome, idade, cargo, cpf, salario, banco='empresa.db'):
 
     try:
         idade_int = int(idade)
-        salario_float = float(str(salario).replace(',', '.'))
-        if idade_int <= 0 or salario_float < 0:
-            return False, 'Idade e Salário devem ser valores positivos.'
+        if idade_int <= 0:
+            return False, 'A idade deve ser um número positivo.'
     except ValueError:
-        return False, 'Idade deve ser número inteiro e Salário numérico.'
+        return False, 'Idade deve ser um número inteiro.'
+
+    cargos_disponiveis = listar_cargos_gui(banco)
+    if cargo_limpo not in cargos_disponiveis:
+        return False, f'Cargo "{cargo_limpo}" não está cadastrado no plano de cargos.'
+
+    salario_definido = cargos_disponiveis[cargo_limpo]
 
     try:
         with _conectar(banco) as conn:
             cursor = conn.cursor()
             cursor.execute(
                 'INSERT INTO funcionarios (nome, idade, cargo, cpf, salario) VALUES (?, ?, ?, ?, ?)',
-                (nome_limpo, idade_int, cargo_limpo, cpf_limpo, salario_float)
+                (nome_limpo, idade_int, cargo_limpo, cpf_limpo, salario_definido)
             )
             nova_matricula = cursor.lastrowid
             conn.commit()
-        return True, f'Funcionário cadastrado com sucesso! Matrícula: {nova_matricula}'
+        return True, (
+            f'Funcionário cadastrado! Matrícula: {nova_matricula}\n'
+            f'Cargo: {cargo_limpo} | Salário: R$ {salario_definido:,.2f}'
+        )
     except sqlite3.IntegrityError:
         return False, 'Já existe um funcionário cadastrado com este CPF!'
     except sqlite3.Error as e:
@@ -84,15 +166,14 @@ def consultar_gui(busca='', banco='empresa.db'):
         return [[str(col) for col in linha] for linha in cursor.fetchall()]
 
 
-def atualizar_gui(matricula, novo_nome, nova_idade, novo_cargo, novo_salario, banco='empresa.db'):
+def atualizar_gui(matricula, novo_nome, nova_idade, novo_cargo, banco='empresa.db'):
     try:
         mat_int = int(str(matricula).strip())
         idade_int = int(nova_idade)
-        salario_float = float(str(novo_salario).replace(',', '.'))
-        if idade_int <= 0 or salario_float < 0:
-            return False, 'Idade e Salário devem ser valores positivos.'
+        if idade_int <= 0:
+            return False, 'A idade deve ser um número positivo.'
     except ValueError:
-        return False, 'Valores numéricos inválidos para Matrícula, Idade ou Salário.'
+        return False, 'Valores numéricos inválidos para Matrícula ou Idade.'
 
     nome_limpo = str(novo_nome).strip()
     cargo_limpo = str(novo_cargo).strip()
@@ -100,18 +181,24 @@ def atualizar_gui(matricula, novo_nome, nova_idade, novo_cargo, novo_salario, ba
     if not nome_limpo or not cargo_limpo:
         return False, 'Nome e Cargo não podem ficar vazios.'
 
+    cargos_disponiveis = listar_cargos_gui(banco)
+    if cargo_limpo not in cargos_disponiveis:
+        return False, f'Cargo "{cargo_limpo}" não existe na tabela de cargos.'
+
+    salario_definido = cargos_disponiveis[cargo_limpo]
+
     with _conectar(banco) as conn:
         cursor = conn.cursor()
         cursor.execute('''
             UPDATE funcionarios
             SET nome = ?, idade = ?, cargo = ?, salario = ?
             WHERE matricula = ?
-        ''', (nome_limpo, idade_int, cargo_limpo, salario_float, mat_int))
+        ''', (nome_limpo, idade_int, cargo_limpo, salario_definido, mat_int))
         conn.commit()
 
         if cursor.rowcount == 0:
             return False, f'Matrícula {mat_int} não encontrada!'
-    return True, 'Dados atualizados com sucesso!'
+    return True, f'Dados atualizados! Piso salarial aplicado: R$ {salario_definido:,.2f}'
 
 
 def excluir_gui(matricula, banco='empresa.db'):
@@ -137,10 +224,9 @@ def orcamento_gui(banco='empresa.db'):
         total_func, total_geral = cursor.fetchone()
 
         cursor.execute('''
-            SELECT UPPER(SUBSTR(TRIM(cargo), 1, 1)) || LOWER(SUBSTR(TRIM(cargo), 2)) AS cargo_norm,
-                   SUM(salario)
+            SELECT cargo, SUM(salario)
             FROM funcionarios
-            GROUP BY cargo_norm
+            GROUP BY cargo
             ORDER BY SUM(salario) DESC
         ''')
         linhas_cargo = cursor.fetchall()

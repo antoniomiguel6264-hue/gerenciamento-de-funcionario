@@ -33,6 +33,8 @@ class AppFuncionarios(ctk.CTk):
         self.configure(fg_color=COR_PRETO_BG)
 
         self.matricula_selecionada = None
+        self.mapa_cargos = operacao.listar_cargos_gui(BANCO)
+        self.cache_registros = {}
 
         # Container Principal Arredondado em PRETO (60% Dominante)
         self.shell = ctk.CTkFrame(
@@ -68,7 +70,6 @@ class AppFuncionarios(ctk.CTk):
         sidebar.grid(row=0, column=0, sticky='ns', padx=(10, 8), pady=10)
         sidebar.grid_propagate(False)
 
-        # Logo / Inicial
         ctk.CTkLabel(
             sidebar,
             text='RH',
@@ -76,7 +77,6 @@ class AppFuncionarios(ctk.CTk):
             text_color=COR_TEXTO_PRETO
         ).pack(pady=(22, 30))
 
-        # Botões de navegação rápida
         self.btn_nav_dash = ctk.CTkButton(
             sidebar, text='⌂', width=54, height=44,
             fg_color=COR_LIMAO, hover_color=COR_LIMAO_HOVER,
@@ -93,15 +93,15 @@ class AppFuncionarios(ctk.CTk):
         )
         self.btn_nav_novo.pack(pady=8)
 
-        self.btn_nav_orc = ctk.CTkButton(
+        # Botão para abrir o Gerenciador de Plano de Cargos e Salários
+        self.btn_nav_cargos = ctk.CTkButton(
             sidebar, text='$', width=54, height=44,
             fg_color=COR_PRETO_SHELL, hover_color='#2A2A2A',
-            text_color=COR_CREME, font=ctk.CTkFont(size=18, weight='bold'),
-            corner_radius=12, command=self.abrir_modal_orcamento
+            text_color=COR_LIMAO, font=ctk.CTkFont(size=18, weight='bold'),
+            corner_radius=12, command=self.abrir_gestao_cargos
         )
-        self.btn_nav_orc.pack(pady=8)
+        self.btn_nav_cargos.pack(pady=8)
 
-        # Botão inferior de atualização
         ctk.CTkButton(
             sidebar, text='↻', width=54, height=44,
             fg_color='transparent', hover_color=COR_CREME_HOVER,
@@ -118,7 +118,7 @@ class AppFuncionarios(ctk.CTk):
         centro.grid_rowconfigure(2, weight=1)
         centro.grid_columnconfigure(0, weight=1)
 
-        # --- Top Bar: Título em Creme + Barra de Pesquisa em Creme ---
+        # --- Top Bar ---
         topbar = ctk.CTkFrame(centro, fg_color='transparent')
         topbar.grid(row=0, column=0, sticky='ew', pady=(4, 12))
 
@@ -143,7 +143,7 @@ class AppFuncionarios(ctk.CTk):
         self.entry_busca.pack(side='right')
         self.entry_busca.bind('<KeyRelease>', lambda e: self.carregar_tabela())
 
-        # --- Banner Hero (Cartão Preto Elevado com Borda Limão/Creme) ---
+        # --- Banner Hero ---
         banner = ctk.CTkFrame(
             centro,
             fg_color=COR_PRETO_CARD,
@@ -167,7 +167,7 @@ class AppFuncionarios(ctk.CTk):
 
         ctk.CTkLabel(
             banner_esq,
-            text='Gestão de Equipe & Folha',
+            text='Plano de Cargos & Folha Salarial',
             font=ctk.CTkFont(size=15, weight='bold'),
             text_color=COR_LIMAO
         ).pack(anchor='w', pady=(0, 10))
@@ -180,7 +180,6 @@ class AppFuncionarios(ctk.CTk):
             text_color='#A09B90'
         ).pack(anchor='w')
 
-        # Métricas dentro do Banner (Bloco Creme 30% sobre o Banner Preto)
         banner_dir = ctk.CTkFrame(banner, fg_color=COR_CREME, corner_radius=14)
         banner_dir.pack(side='right', padx=20, pady=20)
 
@@ -209,7 +208,7 @@ class AppFuncionarios(ctk.CTk):
         inferior.grid_columnconfigure(1, weight=3)
         inferior.grid_rowconfigure(0, weight=1)
 
-        # Card Esquerdo: Distribuição por Cargo em PRETO CARD + Pílula em CREME
+        # Card Esquerdo: Distribuição por Cargo
         card_consumo = ctk.CTkFrame(
             inferior,
             fg_color=COR_PRETO_CARD,
@@ -232,7 +231,6 @@ class AppFuncionarios(ctk.CTk):
         self.frame_barras = ctk.CTkFrame(card_consumo, fg_color='transparent')
         self.frame_barras.pack(fill='both', expand=True, padx=16, pady=4)
 
-        # Pílula de Total Mensal em CREME com destaque PRETO/LIMÃO
         pilula_total = ctk.CTkFrame(card_consumo, fg_color=COR_CREME, corner_radius=12)
         pilula_total.pack(fill='x', padx=14, pady=14)
 
@@ -248,7 +246,7 @@ class AppFuncionarios(ctk.CTk):
         )
         self.lbl_total_anual.pack(pady=(0, 8))
 
-        # Card Direito: Tabela Interativa em PRETO CARD + Cabeçalho CREME
+        # Card Direito: Tabela Interativa
         card_tabela = ctk.CTkFrame(
             inferior,
             fg_color=COR_PRETO_CARD,
@@ -300,7 +298,7 @@ class AppFuncionarios(ctk.CTk):
         self.tabela.bind('<<TreeviewSelect>>', self.ao_selecionar_linha)
 
     # =================================================================
-    # 3. COLUNA DIREITA (FORMULÁRIO EM CARDS PRETO/CREME + MEMBROS)
+    # 3. COLUNA DIREITA (FORMULÁRIO COM CARGO DEFINIDO + MEMBROS)
     # =================================================================
     def _montar_coluna_direita(self):
         direita = ctk.CTkFrame(self.shell, fg_color='transparent')
@@ -328,7 +326,6 @@ class AppFuncionarios(ctk.CTk):
         )
         self.lbl_badge_mat.pack(side='right')
 
-        # Cards escuros com inputs em CREME (30% de contraste visual)
         estilo_campo_card = {
             'fg_color': COR_PRETO_CARD,
             'corner_radius': 12,
@@ -353,17 +350,41 @@ class AppFuncionarios(ctk.CTk):
         self.entry_nome = ctk.CTkEntry(c_nome, placeholder_text='Ex: Ana Silva', **estilo_input)
         self.entry_nome.pack(fill='x', padx=10, pady=(2, 8))
 
-        # Card Campo 2: Cargo
+        # Card Campo 2: Cargo (Dropdown vinculado ao Plano de Cargos)
         c_cargo = ctk.CTkFrame(direita, **estilo_campo_card)
         c_cargo.pack(fill='x', pady=4)
-        ctk.CTkLabel(
-            c_cargo, text='Cargo / Função', font=ctk.CTkFont(size=11, weight='bold'),
-            text_color=COR_CREME
-        ).pack(anchor='w', padx=12, pady=(6, 0))
-        self.entry_cargo = ctk.CTkEntry(c_cargo, placeholder_text='Ex: Desenvolvedor', **estilo_input)
-        self.entry_cargo.pack(fill='x', padx=10, pady=(2, 8))
 
-        # Card Campo 3: Idade e Salário lado a lado
+        topo_cargo = ctk.CTkFrame(c_cargo, fg_color='transparent')
+        topo_cargo.pack(fill='x', padx=12, pady=(6, 0))
+        ctk.CTkLabel(
+            topo_cargo, text='Cargo (Tabela Salarial)', font=ctk.CTkFont(size=11, weight='bold'),
+            text_color=COR_CREME
+        ).pack(side='left')
+
+        ctk.CTkButton(
+            topo_cargo, text='+ Editar Pisos', width=82, height=20,
+            fg_color='transparent', hover_color='#2C2C2C',
+            text_color=COR_LIMAO, font=ctk.CTkFont(size=10, weight='bold'),
+            command=self.abrir_gestao_cargos
+        ).pack(side='right')
+
+        lista_nomes_cargos = list(self.mapa_cargos.keys()) or ['Sem cargos']
+        self.combo_cargo = ctk.CTkOptionMenu(
+            c_cargo,
+            values=lista_nomes_cargos,
+            fg_color=COR_CREME,
+            button_color=COR_LIMAO,
+            button_hover_color=COR_LIMAO_HOVER,
+            text_color=COR_TEXTO_PRETO,
+            dropdown_fg_color=COR_PRETO_CARD,
+            dropdown_text_color=COR_CREME,
+            dropdown_hover_color='#2E2E2E',
+            height=32,
+            command=self.ao_mudar_cargo
+        )
+        self.combo_cargo.pack(fill='x', padx=10, pady=(2, 8))
+
+        # Card Campo 3: Idade e Salário Automático lado a lado
         c_duplo = ctk.CTkFrame(direita, fg_color='transparent')
         c_duplo.pack(fill='x', pady=4)
         c_duplo.grid_columnconfigure(0, weight=1)
@@ -381,11 +402,20 @@ class AppFuncionarios(ctk.CTk):
         c_sal = ctk.CTkFrame(c_duplo, **estilo_campo_card)
         c_sal.grid(row=0, column=1, sticky='ew', padx=(4, 0))
         ctk.CTkLabel(
-            c_sal, text='Salário (R$)', font=ctk.CTkFont(size=11, weight='bold'),
-            text_color=COR_CREME
+            c_sal, text='Piso Salarial (Auto)', font=ctk.CTkFont(size=11, weight='bold'),
+            text_color=COR_LIMAO
         ).pack(anchor='w', padx=10, pady=(6, 0))
-        self.entry_salario = ctk.CTkEntry(c_sal, placeholder_text='3500.00', **estilo_input)
-        self.entry_salario.pack(fill='x', padx=8, pady=(2, 8))
+
+        self.lbl_salario_auto = ctk.CTkLabel(
+            c_sal,
+            text='R$ 0,00',
+            height=32,
+            fg_color='#252525',
+            text_color=COR_LIMAO,
+            font=ctk.CTkFont(size=13, weight='bold'),
+            corner_radius=6
+        )
+        self.lbl_salario_auto.pack(fill='x', padx=8, pady=(2, 8))
 
         # Card Campo 4: CPF
         c_cpf = ctk.CTkFrame(direita, **estilo_campo_card)
@@ -397,7 +427,7 @@ class AppFuncionarios(ctk.CTk):
         self.entry_cpf = ctk.CTkEntry(c_cpf, placeholder_text='Somente números', **estilo_input)
         self.entry_cpf.pack(fill='x', padx=10, pady=(2, 8))
 
-        # Botões de Ação (Destaque em Verde-Limão 10%)
+        # Botões de Ação
         frame_btns = ctk.CTkFrame(direita, fg_color='transparent')
         frame_btns.pack(fill='x', pady=(10, 6))
 
@@ -455,10 +485,99 @@ class AppFuncionarios(ctk.CTk):
         self.frame_membros = ctk.CTkFrame(direita, fg_color='transparent')
         self.frame_membros.pack(fill='x')
 
+        # Inicializa o salário exibido conforme o primeiro cargo da lista
+        if lista_nomes_cargos:
+            self.ao_mudar_cargo(self.combo_cargo.get())
+
+    # =================================================================
+    # JANELA MODAL: GESTÃO DE CARGOS E PISOS SALARIAIS (BOTÃO $)
+    # =================================================================
+    def abrir_gestao_cargos(self):
+        modal = ctk.CTkToplevel(self)
+        modal.title('Plano de Cargos e Salários')
+        modal.geometry('440x480')
+        modal.configure(fg_color=COR_PRETO_SHELL)
+        modal.transient(self)
+        modal.grab_set()
+
+        ctk.CTkLabel(
+            modal, text='PLANO DE CARGOS E SALÁRIOS',
+            font=ctk.CTkFont(size=16, weight='bold'), text_color=COR_LIMAO
+        ).pack(pady=(16, 4))
+
+        ctk.CTkLabel(
+            modal, text='Ao editar um piso, todos os funcionários do cargo são atualizados.',
+            font=ctk.CTkFont(size=11), text_color=COR_CREME
+        ).pack(pady=(0, 12))
+
+        card_novo = ctk.CTkFrame(modal, fg_color=COR_PRETO_CARD, corner_radius=12)
+        card_novo.pack(fill='x', padx=18, pady=6)
+
+        entry_novo_cargo = ctk.CTkEntry(
+            card_novo, placeholder_text='Nome do Cargo (ex: Tech Lead)',
+            fg_color=COR_CREME, text_color=COR_TEXTO_PRETO, border_width=0
+        )
+        entry_novo_cargo.pack(fill='x', padx=12, pady=(12, 6))
+
+        entry_novo_piso = ctk.CTkEntry(
+            card_novo, placeholder_text='Salário Base R$ (ex: 13500.00)',
+            fg_color=COR_CREME, text_color=COR_TEXTO_PRETO, border_width=0
+        )
+        entry_novo_piso.pack(fill='x', padx=12, pady=6)
+
+        caixa_lista = ctk.CTkTextbox(
+            modal, fg_color=COR_PRETO_CARD, text_color=COR_CREME,
+            font=ctk.CTkFont(family='Consolas', size=12)
+        )
+        caixa_lista.pack(fill='both', expand=True, padx=18, pady=12)
+
+        def renderizar_lista_cargos():
+            self.mapa_cargos = operacao.listar_cargos_gui(BANCO)
+            caixa_lista.configure(state='normal')
+            caixa_lista.delete('1.0', 'end')
+            for cargo, sal in self.mapa_cargos.items():
+                caixa_lista.insert('end', f'{cargo:<26} | R$ {sal:>10,.2f}\n')
+            caixa_lista.configure(state='disabled')
+
+            # Atualiza o menu suspenso da tela principal
+            nomes = list(self.mapa_cargos.keys())
+            if nomes:
+                self.combo_cargo.configure(values=nomes)
+                if self.combo_cargo.get() not in nomes:
+                    self.combo_cargo.set(nomes[0])
+                self.ao_mudar_cargo(self.combo_cargo.get())
+
+        def salvar_piso():
+            sucesso, msg = operacao.salvar_cargo_gui(
+                entry_novo_cargo.get(), entry_novo_piso.get(), BANCO
+            )
+            if sucesso:
+                entry_novo_cargo.delete(0, 'end')
+                entry_novo_piso.delete(0, 'end')
+                renderizar_lista_cargos()
+                self.atualizar_tudo()
+                messagebox.showinfo('Sucesso', msg, parent=modal)
+            else:
+                messagebox.showerror('Erro', msg, parent=modal)
+
+        ctk.CTkButton(
+            card_novo, text='Salvar / Atualizar Piso',
+            fg_color=COR_LIMAO, hover_color=COR_LIMAO_HOVER,
+            text_color=COR_TEXTO_PRETO, font=ctk.CTkFont(weight='bold'),
+            command=salvar_piso
+        ).pack(fill='x', padx=12, pady=(6, 12))
+
+        renderizar_lista_cargos()
+
     # =================================================================
     # MÉTODOS DE ATUALIZAÇÃO VISUAL E CONEXÃO COM operacao.py
     # =================================================================
+    def ao_mudar_cargo(self, cargo_escolhido):
+        salario = self.mapa_cargos.get(cargo_escolhido, 0.0)
+        self.lbl_salario_auto.configure(text=f'R$ {salario:,.2f}')
+
     def atualizar_tudo(self):
+        self.mapa_cargos = operacao.listar_cargos_gui(BANCO)
         self.carregar_tabela()
         self.atualizar_orcamento()
         self.atualizar_membros_recentes()
@@ -580,16 +699,15 @@ class AppFuncionarios(ctk.CTk):
         self.entry_idade.delete(0, 'end')
         self.entry_idade.insert(0, reg[2])
 
-        self.entry_cargo.delete(0, 'end')
-        self.entry_cargo.insert(0, reg[3])
+        cargo_atual = reg[3]
+        if cargo_atual in self.mapa_cargos:
+            self.combo_cargo.set(cargo_atual)
+        self.lbl_salario_auto.configure(text=f'R$ {float(reg[5]):,.2f}')
 
         self.entry_cpf.configure(state='normal')
         self.entry_cpf.delete(0, 'end')
         self.entry_cpf.insert(0, reg[4])
         self.entry_cpf.configure(state='disabled')
-
-        self.entry_salario.delete(0, 'end')
-        self.entry_salario.insert(0, reg[5])
 
         self.lbl_titulo_form.configure(text='Editar Cadastro')
         self.lbl_badge_mat.configure(text=f'MAT #{self.matricula_selecionada}')
@@ -600,8 +718,13 @@ class AppFuncionarios(ctk.CTk):
         self.matricula_selecionada = None
         self.entry_cpf.configure(state='normal')
 
-        for campo in (self.entry_nome, self.entry_idade, self.entry_cargo, self.entry_cpf, self.entry_salario):
+        for campo in (self.entry_nome, self.entry_idade, self.entry_cpf):
             campo.delete(0, 'end')
+
+        nomes_cargos = list(self.mapa_cargos.keys())
+        if nomes_cargos:
+            self.combo_cargo.set(nomes_cargos[0])
+            self.ao_mudar_cargo(nomes_cargos[0])
 
         self.tabela.selection_remove(self.tabela.selection())
         self.lbl_titulo_form.configure(text='Novo Cadastro')
@@ -617,27 +740,17 @@ class AppFuncionarios(ctk.CTk):
         self.entry_busca.delete(0, 'end')
         self.atualizar_tudo()
 
-    def abrir_modal_orcamento(self):
-        dados = operacao.orcamento_gui(BANCO)
-        linhas = [f"Total Mensal: R$ {dados['total_mensal']:,.2f}",
-                  f"Projeção Anual: R$ {dados['total_anual']:,.2f}",
-                  '-' * 36]
-        for item in dados['por_cargo']:
-            linhas.append(f"{item['cargo']}: R$ {item['valor']:,.2f} ({item['percentual']:.1f}%)")
-        messagebox.showinfo('Relatório Financeiro Completo', '\n'.join(linhas))
-
     def acao_salvar_ou_atualizar(self):
         nome = self.entry_nome.get().strip()
         idade = self.entry_idade.get().strip()
-        cargo = self.entry_cargo.get().strip()
-        salario = self.entry_salario.get().strip()
+        cargo = self.combo_cargo.get().strip()
 
         if self.matricula_selecionada is None:
             cpf = self.entry_cpf.get().strip()
-            sucesso, msg = operacao.cadastro_gui(nome, idade, cargo, cpf, salario, BANCO)
+            sucesso, msg = operacao.cadastro_gui(nome, idade, cargo, cpf, BANCO)
         else:
             sucesso, msg = operacao.atualizar_gui(
-                self.matricula_selecionada, nome, idade, cargo, salario, BANCO
+                self.matricula_selecionada, nome, idade, cargo, BANCO
             )
 
         if sucesso:
